@@ -15,7 +15,7 @@
 
 ## Spesifikasi Perangkat
 - **Sistem Operasi:** Windows (64-bit) dengan WSL  3.0.5.0
-- **RAM:** 8 GB / 16 GB *(sesuaikan dengan RAM laptop Anda)*
+- **RAM:** 16 GB
 
 ## Kendala Instalasi & Cara Mengatasinya
 1. **WSL versi lama & `wsl --update` macet saat instal Docker Desktop:**
