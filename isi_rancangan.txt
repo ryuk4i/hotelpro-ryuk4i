@@ -1,0 +1,53 @@
+Tujuan
+Menulis spesifikasi fitur reservasi dengan varian aturan milikmu sendiri, membangunnya bersama Claude, lalu membuktikan hasilnya sesuai spesifikasi.
+
+Varian (pilih satu, tulis di awal setoran)
+Varian ini sengaja tidak ada di source code Jago Hotel.
+
+A. Minimal 2 malam di akhir pekan: reservasi yang mencakup malam Sabtu wajib minimal 2 malam.
+B. Tarif anak berdasarkan umur: anak di bawah 6 tahun gratis, 6–12 tahun dikenakan biaya tambahan anak, di atas 12 tahun dihitung dewasa.
+C. Diskon menginap panjang: menginap 7 malam atau lebih mendapat diskon 10% dari tarif kamar (bukan dari biaya tamu tambahan).
+D. Varian usulanmu sendiri: aturan reservasi lain yang nyata di hotel, disetujui instruktur lewat grup sebelum dikerjakan.
+Langkah
+Kembangkan docs/PRD.md dari Pertemuan 1: tambahkan bagian Reservasi dengan pola spesifikasi di bacaan Pertemuan 2 (tujuan, data, aturan bernomor, contoh angka, di luar cakupan, kriteria selesai). Masukkan aturan variannya.
+Tambahkan diagram status reservasi dan diagram relasi data (gambar atau Mermaid) di PRD.
+Berikan spesifikasi ke Claude. Minta rencana dulu, koreksi bila perlu, lalu izinkan Claude menulis kode di addons/hotel (model tipe kamar, kamar, rate plan, reservasi, malam; view; constraint).
+Pasang modulmu di Odoo, isi data contoh (minimal 2 tipe kamar, 4 kamar, 1 rate plan dengan musim akhir pekan).
+Uji manual semua kriteria selesai, termasuk aturan varian. Catat hasilnya di docs/uji/reservasi.md (format di bacaan Pertemuan 3 bagian 6).
+Rekam video layar maksimal 3 menit: tunjukkan satu reservasi yang lolos dan satu yang ditolak karena aturan varian, sambil menjelaskan.
+Yang disetor
+Link repo (commit terakhir sebelum batas waktu).
+Di catatan: varian yang dipilih, link video, dan satu kesalahan Claude yang kamu temukan beserta cara memperbaikinya (kalau tidak ada, tulis kasus yang paling kamu khawatirkan dan cara kamu memastikannya).
+Kriteria berhasil
+- docs/PRD.md punya bagian Reservasi lengkap: tujuan, data, aturan bernomor, contoh angka, di luar cakupan, kriteria selesai
+- Ada diagram status reservasi dan diagram relasi data
+- Aturan varian berjalan dan terbukti di docs/uji/reservasi.md
+- Video maksimal 3 menit menunjukkan satu kasus lolos dan satu ditolak
+- Ada satu kesalahan Claude yang ditemukan beserta perbaikannya
+
+Tujuan
+Menulis spesifikasi fitur reservasi dengan varian aturan milikmu sendiri, membangunnya bersama Claude, lalu membuktikan hasilnya sesuai spesifikasi.
+
+Varian (pilih satu, tulis di awal setoran)
+Varian ini sengaja tidak ada di source code Jago Hotel.
+
+A. Minimal 2 malam di akhir pekan: reservasi yang mencakup malam Sabtu wajib minimal 2 malam.
+B. Tarif anak berdasarkan umur: anak di bawah 6 tahun gratis, 6–12 tahun dikenakan biaya tambahan anak, di atas 12 tahun dihitung dewasa.
+C. Diskon menginap panjang: menginap 7 malam atau lebih mendapat diskon 10% dari tarif kamar (bukan dari biaya tamu tambahan).
+D. Varian usulanmu sendiri: aturan reservasi lain yang nyata di hotel, disetujui instruktur lewat grup sebelum dikerjakan.
+Langkah
+Kembangkan docs/PRD.md dari Pertemuan 1: tambahkan bagian Reservasi dengan pola spesifikasi di bacaan Pertemuan 2 (tujuan, data, aturan bernomor, contoh angka, di luar cakupan, kriteria selesai). Masukkan aturan variannya.
+Tambahkan diagram status reservasi dan diagram relasi data (gambar atau Mermaid) di PRD.
+Berikan spesifikasi ke Claude. Minta rencana dulu, koreksi bila perlu, lalu izinkan Claude menulis kode di addons/hotel (model tipe kamar, kamar, rate plan, reservasi, malam; view; constraint).
+Pasang modulmu di Odoo, isi data contoh (minimal 2 tipe kamar, 4 kamar, 1 rate plan dengan musim akhir pekan).
+Uji manual semua kriteria selesai, termasuk aturan varian. Catat hasilnya di docs/uji/reservasi.md (format di bacaan Pertemuan 3 bagian 6).
+Rekam video layar maksimal 3 menit: tunjukkan satu reservasi yang lolos dan satu yang ditolak karena aturan varian, sambil menjelaskan.
+Yang disetor
+Link repo (commit terakhir sebelum batas waktu).
+Di catatan: varian yang dipilih, link video, dan satu kesalahan Claude yang kamu temukan beserta cara memperbaikinya (kalau tidak ada, tulis kasus yang paling kamu khawatirkan dan cara kamu memastikannya).
+Kriteria berhasil
+- docs/PRD.md punya bagian Reservasi lengkap: tujuan, data, aturan bernomor, contoh angka, di luar cakupan, kriteria selesai
+- Ada diagram status reservasi dan diagram relasi data
+- Aturan varian berjalan dan terbukti di docs/uji/reservasi.md
+- Video maksimal 3 menit menunjukkan satu kasus lolos dan satu ditolak
+- Ada satu kesalahan Claude yang ditemukan beserta perbaikannya
