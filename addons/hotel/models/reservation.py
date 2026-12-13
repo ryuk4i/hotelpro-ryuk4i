@@ -36,8 +36,12 @@ class Reservation(models.Model):
         ('confirmed', 'Terkonfirmasi'),
         ('checked_in', 'Check-in'),
         ('checked_out', 'Check-out'),
+        ('no_show', 'Tidak Datang'),
         ('cancelled', 'Dibatalkan'),
     ], string='Status', default='draft', required=True)
+
+    # Status yang memegang stok kamar. Draft (pending) dan Dibatalkan/Tidak Datang tidak.
+    STATE_HOLDS_STOCK = ('confirmed', 'checked_in', 'checked_out')
 
     @api.depends('checkin_date', 'checkout_date')
     def _compute_nights(self):
@@ -72,7 +76,7 @@ class Reservation(models.Model):
 
     @api.constrains('room_id', 'checkin_date', 'checkout_date')
     def _check_no_overlap(self):
-        """R2: satu kamar tidak boleh dipakai dua reservasi pada malam yang sama."""
+        """R2: satu kamar fisik tidak boleh dipakai dua reservasi pemegang stok pada malam yang sama."""
         for rec in self:
             if not (rec.room_id and rec.checkin_date and rec.checkout_date):
                 continue
@@ -80,7 +84,7 @@ class Reservation(models.Model):
                 ('room_id', '=', rec.room_id.id),
                 ('checkin_date', '<', rec.checkout_date),
                 ('checkout_date', '>', rec.checkin_date),
-                ('state', 'not in', ['cancelled']),
+                ('state', 'in', list(rec.STATE_HOLDS_STOCK)),
             ]
             if rec.id:
                 domain.append(('id', '!=', rec.id))
@@ -96,6 +100,62 @@ class Reservation(models.Model):
                     _('Jumlah tamu (%s) melebihi kapasitas tipe kamar %s (%s orang).')
                     % (rec.guest_count, rec.room_id.room_type_id.name, rec.room_id.room_type_id.capacity)
                 )
+
+    # --- Anti double booking: stok per tipe kamar per malam ---
+
+    def _sellable_room_count(self, room_type):
+        """Jumlah kamar yang bisa dijual: aktif dan tidak berstatus perawatan/diblokir."""
+        return self.env['hotel.room'].search_count([
+            ('room_type_id', '=', room_type.id),
+            ('active', '=', True),
+            ('status', '!=', 'maintenance'),
+        ])
+
+    def _held_count(self, room_type, date):
+        """Jumlah reservasi pemegang stok pada satu malam untuk tipe kamar ini (selain reservasi ini)."""
+        domain = [
+            ('room_id.room_type_id', '=', room_type.id),
+            ('state', 'in', list(self.STATE_HOLDS_STOCK)),
+            ('checkin_date', '<=', date),
+            ('checkout_date', '>', date),
+        ]
+        if self.id:
+            domain.append(('id', '!=', self.id))
+        return self.env['hotel.reservation'].search_count(domain)
+
+    def _assert_stock_available(self, room_type, checkin, checkout):
+        """Kunci baris tipe kamar (FOR UPDATE) lalu pastikan stok cukup untuk setiap malam.
+
+        Penguncian mencegah race condition: dua permintaan bersamaan untuk kamar terakhir
+        akan diproses berurutan, sehingga yang kedua melihat sisa stok sudah berkurang.
+        """
+        self.ensure_one()
+        self.env.cr.execute(
+            'SELECT id FROM hotel_room_type WHERE id = %s FOR UPDATE', [room_type.id])
+        date = checkin
+        while date < checkout:
+            sellable = self._sellable_room_count(room_type)
+            held = self._held_count(room_type, date)
+            if held + 1 > sellable:
+                raise ValidationError(_(
+                    'Tipe kamar %(type)s penuh pada %(date)s: %(sellable)s kamar tersedia, '
+                    '%(held)s sudah dipesan.'
+                ) % {
+                    'type': room_type.name,
+                    'date': date.strftime('%d-%m-%Y'),
+                    'sellable': sellable,
+                    'held': held,
+                })
+            date += timedelta(days=1)
+
+    @api.constrains('room_id', 'checkin_date', 'checkout_date')
+    def _check_room_stock(self):
+        """R10: stok per tipe kamar per malam tidak boleh terlampaui saat reservasi memegang stok."""
+        for rec in self:
+            if (rec.state in rec.STATE_HOLDS_STOCK and rec.room_id
+                    and rec.checkin_date and rec.checkout_date):
+                rec._assert_stock_available(
+                    rec.room_id.room_type_id, rec.checkin_date, rec.checkout_date)
 
     def _has_saturday_night(self):
         """Apakah rentang menginap mencakup malam Sabtu (tanggal hari Sabtu)."""
@@ -139,6 +199,9 @@ class Reservation(models.Model):
             if rec.state != 'draft':
                 raise UserError(_('Hanya reservasi draft yang dapat dikonfirmasi.'))
             rec._check_weekend_min_2_nights()
+            rec._check_no_overlap()
+            rec._assert_stock_available(
+                rec.room_id.room_type_id, rec.checkin_date, rec.checkout_date)
             rec._build_nights()
             rec.write({'state': 'confirmed'})
         return True
@@ -169,4 +232,12 @@ class Reservation(models.Model):
             if rec.state == 'checked_out':
                 raise UserError(_('Reservasi yang sudah check-out tidak dapat dibatalkan.'))
             rec.write({'state': 'cancelled'})
+        return True
+
+    def mark_no_show(self):
+        """Tamu tidak datang; reservasi terkonfirmasi dilepas stoknya."""
+        for rec in self:
+            if rec.state != 'confirmed':
+                raise UserError(_('Hanya reservasi terkonfirmasi yang dapat ditandai tidak datang.'))
+            rec.write({'state': 'no_show'})
         return True

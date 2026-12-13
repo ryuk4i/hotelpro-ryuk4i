@@ -140,7 +140,7 @@ erDiagram
 | `rate_plan_id` | Many2one | Rate plan terpakai. |
 | `night_ids` | One2many | Baris malam (satu per malam menginap). |
 | `room_total` | Monetary | Jumlah tarif seluruh malam. |
-| `state` | Selection | `draft` / `confirmed` / `checked_in` / `checked_out` / `cancelled`. |
+| `state` | Selection | `draft` / `confirmed` / `checked_in` / `checked_out` / `no_show` / `cancelled`. |
 
 ### `hotel.night` — Malam
 | Field | Tipe | Keterangan |
@@ -200,6 +200,10 @@ Aturan reservasi, ditegakkan di model. Aturan varian A ditandai **[Varian A]**.
 - **R7.** Saat konfirmasi, sistem membuat satu baris `hotel.night` per malam menginap; tarif tiap malam ditentukan rate plan (weekend vs weekday) atau `base_rate` bila tak ada rate plan.
 - **R8. [constraint]** Hanya satu rate plan boleh berlaku per tipe kamar per tanggal.
 - **R9.** Saat check-in kamar → `occupied`; saat check-out kamar → `dirty`.
+- **R10. [constraint]** Stok per tipe kamar per malam: jumlah reservasi yang memegang stok untuk suatu tipe kamar pada satu malam tidak boleh melebihi jumlah kamar yang dapat dijual pada malam itu.
+- **R11.** Reservasi memegang stok saat status `confirmed`, `checked_in`, atau `checked_out`. Status `draft`, `no_show`, dan `cancelled` tidak memegang stok.
+- **R12.** Kamar tidak dihitung sebagai stok bila berstatus `maintenance` (perawatan/diblokir) atau nonaktif (`active = False`).
+- **R13.** Pengecekan stok dikunci di database (`SELECT … FOR UPDATE` pada baris tipe kamar) agar dua reservasi bersamaan tidak sama-sama lolos (race condition).
 
 ### 6.4 Contoh angka
 Rate plan Deluxe: tarif hari kerja **Rp500.000**, tarif akhir pekan **Rp600.000**. Akhir pekan = malam Jumat & Sabtu.
@@ -271,8 +275,10 @@ stateDiagram-v2
     draft --> cancelled: cancel()
     confirmed --> checked_in: check_in()
     confirmed --> cancelled: cancel()
+    confirmed --> no_show: mark_no_show()
     checked_in --> checked_out: check_out()
     checked_out --> [*]
+    no_show --> [*]
     cancelled --> [*]
 ```
 
@@ -280,8 +286,9 @@ stateDiagram-v2
 - `draft` → `confirmed` (konfirmasi; di sini baris malam dibuat & varian A divalidasi).
 - `draft` / `confirmed` → `cancelled` (pembatalan).
 - `confirmed` → `checked_in` (check-in).
+- `confirmed` → `no_show` (tamu tidak datang; stok dilepas).
 - `checked_in` → `checked_out` (check-out).
-- `checked_out` dan `cancelled` adalah status akhir.
+- `checked_out`, `no_show`, dan `cancelled` adalah status akhir.
 
 ---
 
