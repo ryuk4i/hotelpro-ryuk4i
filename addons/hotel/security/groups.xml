@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+        <record id="module_category_hotel" model="ir.module.category">
+            <field name="name">Hotel</field>
+            <field name="sequence">20</field>
+        </record>
+
+        <record id="group_resepsionis" model="res.groups">
+            <field name="name">Resepsionis</field>
+            <field name="category_id" ref="module_category_hotel"/>
+        </record>
+
+        <record id="group_housekeeping" model="res.groups">
+            <field name="name">Housekeeping</field>
+            <field name="category_id" ref="module_category_hotel"/>
+        </record>
+
+        <record id="group_manajer" model="res.groups">
+            <field name="name">Manajer</field>
+            <field name="category_id" ref="module_category_hotel"/>
+            <field name="implied_ids" eval="[(4, ref('group_resepsionis'))]"/>
+        </record>
+
+        <record id="group_akuntansi" model="res.groups">
+            <field name="name">Akuntansi</field>
+            <field name="category_id" ref="module_category_hotel"/>
+        </record>
+    </data>
+</odoo>

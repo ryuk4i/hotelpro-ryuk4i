@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+        <!-- 2 tipe kamar (minimal sesuai materi kursus) -->
+        <record id="room_type_standard" model="hotel.room.type">
+            <field name="name">Standard</field>
+            <field name="code">STD</field>
+            <field name="capacity">2</field>
+            <field name="base_rate">350000.0</field>
+        </record>
+
+        <record id="room_type_deluxe" model="hotel.room.type">
+            <field name="name">Deluxe</field>
+            <field name="code">DLX</field>
+            <field name="capacity">2</field>
+            <field name="base_rate">500000.0</field>
+        </record>
+
+        <!-- 4 kamar fisik -->
+        <record id="room_101" model="hotel.room">
+            <field name="name">101</field>
+            <field name="room_type_id" ref="room_type_standard"/>
+            <field name="floor">1</field>
+        </record>
+        <record id="room_102" model="hotel.room">
+            <field name="name">102</field>
+            <field name="room_type_id" ref="room_type_standard"/>
+            <field name="floor">1</field>
+        </record>
+        <record id="room_201" model="hotel.room">
+            <field name="name">201</field>
+            <field name="room_type_id" ref="room_type_deluxe"/>
+            <field name="floor">2</field>
+        </record>
+        <record id="room_202" model="hotel.room">
+            <field name="name">202</field>
+            <field name="room_type_id" ref="room_type_deluxe"/>
+            <field name="floor">2</field>
+        </record>
+
+        <!-- 1 rate plan dengan musim akhir pekan (Deluxe, tarif akhir pekan) -->
+        <record id="rate_plan_weekend_deluxe" model="hotel.rate.plan">
+            <field name="name">Musim Akhir Pekan</field>
+            <field name="room_type_id" ref="room_type_deluxe"/>
+            <field name="date_start">2026-01-01</field>
+            <field name="date_end">2026-12-31</field>
+            <field name="weekday_rate">500000.0</field>
+            <field name="weekend_rate">600000.0</field>
+            <field name="weekend_days">friday_saturday</field>
+        </record>
+
+        <!-- 4 akun demo sesuai peran (matriks PRD Bagian 2).
+             Semua juga anggota base.group_user (Internal User) agar menu Hotel tampil. -->
+        <record id="user_demo_resepsionis" model="res.users">
+            <field name="name">Resepsionis Demo</field>
+            <field name="login">resepsionis</field>
+            <field name="password">resepsionis123</field>
+            <field name="groups_id" eval="[(6, 0, [ref('base.group_user'), ref('group_resepsionis')])]"/>
+        </record>
+
+        <record id="user_demo_housekeeping" model="res.users">
+            <field name="name">Housekeeping Demo</field>
+            <field name="login">housekeeping</field>
+            <field name="password">housekeeping123</field>
+            <field name="groups_id" eval="[(6, 0, [ref('base.group_user'), ref('group_housekeeping')])]"/>
+        </record>
+
+        <record id="user_demo_manajer" model="res.users">
+            <field name="name">Manajer Demo</field>
+            <field name="login">manajer</field>
+            <field name="password">manajer123</field>
+            <!-- group_manajer sudah imply group_resepsionis (groups.xml) -->
+            <field name="groups_id" eval="[(6, 0, [ref('base.group_user'), ref('group_manajer')])]"/>
+        </record>
+
+        <record id="user_demo_akuntansi" model="res.users">
+            <field name="name">Akuntansi Demo</field>
+            <field name="login">akuntansi</field>
+            <field name="password">akuntansi123</field>
+            <field name="groups_id" eval="[(6, 0, [ref('base.group_user'), ref('group_akuntansi')])]"/>
+        </record>
+    </data>
+</odoo>

@@ -1,11 +1,11 @@
-# PRD — HotelPro: Sistem Manajemen Hotel berbasis Odoo 18
+# PRD — HotelPro: Fitur Reservasi berbasis Odoo 18
 
-**Modul:** `hotelpro` (custom, di `addons/hotelpro/`)
+**Modul:** `hotel` (custom, di `addons/hotel/`)
 **Platform:** Odoo 18 Community, Python 3.12
 **Tanggal:** 12 Desember 2026
-**Status:** Draft untuk disetujui
+**Varian aturan:** **A — Minimal 2 malam di akhir pekan**
 
-Dokumen ini menjelaskan *apa* yang dibangun dan *kenapa*, bukan *bagaimana*. PRD ini sekaligus menjadi acuan perintah ke Claude, sehingga ditulis konkret dan terukur.
+Dokumen ini menjelaskan *apa* yang dibangun dan *kenapa*, bukan *bagaimana*. PRD ini sekaligus menjadi acuan perintah ke Claude, sehingga ditulis konkret dan terukur. Bagian **6** adalah spesifikasi fitur reservasi sesuai pola materi kursus; bagian lain memberi konteks hotel.
 
 ---
 
@@ -20,21 +20,20 @@ Dokumen ini menjelaskan *apa* yang dibangun dan *kenapa*, bukan *bagaimana*. PRD
   - Suite — 10 kamar
 - **Jenis tamu:** campuran
   - Tamu transit (menginap 1 malam, datang malam, pergi pagi).
-  - Tamu korporat (check-in hari kerja, sering folio ditanggung perusahaan).
+  - Tamu korporat (check-in hari kerja, folio sering ditanggung perusahaan).
   - Tamu leisure / keluarga (weekend, menginap 2–3 malam).
 
 ### Masalah yang diselesaikan
-Saat ini operasional harian dicatat manual (buku tamu fisik + spreadsheet terpisah). Akibatnya:
-1. **Dobel-booking** kerap terjadi karena ketersediaan kamar tidak diperiksa otomatis; resepsionis menempatkan dua tamu di kamar yang sama pada malam yang sama.
-2. **Tagihan tidak konsisten** — hitungan service charge dan pajak (PBJT) dihitung manual, sering berbeda antar kasir.
-3. **Status kamar tidak sinkron** — resepsionis tidak tahu kamar mana yang sudah dibersihkan housekeeping, sehingga check-in menunggu.
-4. **Riwayat folio sulit dilacak** — tambahan biaya (laundry, minibar) sering tidak masuk tagihan akhir.
-
-HotelPro memindahkan seluruh alur ini ke Odoo sehingga ketersediaan, status kamar, folio, dan tagihan dikelola dalam satu sistem dengan aturan bisnis yang divalidasi otomatis.
+Operasional harian dicatat manual (buku tamu fisik + spreadsheet terpisah). Akibatnya:
+1. **Dobel-booking** terjadi karena ketersediaan kamar tidak diperiksa otomatis.
+2. **Ketersediaan akhir pekan tidak terkelola** — tamu sering memesan satu malam Sabtu, membuat kamar "mati" (tidak bisa disewa malam Jumat atau Minggu yang berdekatan). Inilah akar masalah varian A.
+3. **Tarif tidak konsisten** — tidak ada pembedaan tarif hari kerja vs akhir pekan, sehingga pendapatan akhir pekan tidak teroptimalkan.
+4. **Status kamar tidak sinkron** — resepsionis tidak tahu kamar mana yang sudah dibersihkan.
 
 ### Sasaran
-- Nol dobel-booking (ditegakkan oleh constraint sistem, bukan kewaspadaan manusia).
-- Hitungan tagihan seragam dan dapat diaudit.
+- Nol dobel-booking (ditegakkan constraint sistem).
+- Okupansi akhir pekan teroptimalkan: malam Sabtu tidak boleh ditempati sendirian (minimal 2 malam).
+- Tarif hari kerja vs akhir pekan terkelola lewat rate plan.
 - Status kamar real-time mengikuti pembersihan.
 
 ---
@@ -45,45 +44,55 @@ Empat peran, dipetakan ke grup hak akses Odoo. Satu orang dapat memiliki lebih d
 
 | Peran | Grup Odoo | Boleh melakukan | Tidak boleh melakukan |
 |---|---|---|---|
-| **Resepsionis** | `hotelpro.group_resepsionis` | Membuat/mengubah reservasi, check-in, check-out, menambah item ke folio, menerima pembayaran. | Menghapus kamar, mengubah tarif, memfinalisasi folio melewati pembayaran kurang, mengubah konfigurasi pajak. |
-| **Housekeeping** | `hotelpro.group_housekeeping` | Mengubah status kebersihan kamar (`dirty` → `clean`). | Melihat nominal tagihan, membuat reservasi, mengubah status reservasi. |
-| **Manajer** | `hotelpro.group_manajer` | Semua hak resepsionis + mengubah tarif, override tarif reservasi, membatalkan reservasi, melihat semua laporan. | Menghapus data historis (reservasi yang sudah check-out). |
-| **Akuntansi** | `hotelpro.group_akuntansi` | Melihat folio & invoice, memvalidasi pembayaran, mem-posting ke jurnal akuntansi. | Mengubah data operasional kamar/reservasi, check-in/check-out. |
-
-> Akuntansi fokus pada keuangan; operasional (kamar, reservasi) tetap milik resepsionis/manajer. Pemisahan ini mencegah perubahan operasional lewat jalur keuangan.
+| **Resepsionis** | `hotel.group_resepsionis` | Membuat/mengubah reservasi, check-in, check-out, menambah item ke folio, menerima pembayaran. | Menghapus kamar, mengubah rate plan, mengubah konfigurasi pajak. |
+| **Housekeeping** | `hotel.group_housekeeping` | Mengubah status kebersihan kamar (`dirty` → `clean`). | Melihat nominal tagihan, membuat reservasi, mengubah status reservasi. |
+| **Manajer** | `hotel.group_manajer` | Semua hak resepsionis + mengubah rate plan, override tarif reservasi, membatalkan reservasi, melihat semua laporan. | Menghapus data historis (reservasi yang sudah check-out). |
+| **Akuntansi** | `hotel.group_akuntansi` | Melihat folio & invoice, memvalidasi pembayaran, mem-posting ke jurnal akuntansi. | Mengubah data operasional kamar/reservasi, check-in/check-out. |
 
 ---
 
 ## 3. Alur Bisnis Utama
 
-Dari tamu memesan sampai pembayaran. Setiap langkah menyatakan siapa pelakunya dan hasilnya.
+Dari tamu memesan sampai pembayaran. Setiap langkah menyatakan pelakunya dan hasilnya.
 
 1. **Cek ketersediaan** (Resepsionis)
-   Input tanggal check-in, check-out, tipe kamar. Sistem menampilkan daftar kamar tipe tersebut yang bebas pada seluruh malam yang diminta.
+   Input tanggal check-in, check-out, tipe kamar. Sistem menampilkan kamar yang bebas pada seluruh malam diminta.
 2. **Buat reservasi** (Resepsionis)
-   Pilih kamar, isi data tamu, tanggal. Sistem menghitung subtotal menginap dari tarif tipe kamar per malam. Status awal: `draft`.
+   Pilih kamar, isi data tamu, tanggal. Status awal `draft`. Rate plan dipilih otomatis berdasar tanggal & tipe kamar.
 3. **Konfirmasi reservasi** (Resepsionis / Manajer)
-   Status `draft` → `confirmed`. Kamar dikunci untuk malam-malam tersebut. Pada langkah ini sistem menolak jika kamar sudah terpakai (lihat Aturan B1).
+   `draft` → `confirmed`. Sistem menolak bila kamar sudah terpakai (B2) atau melanggar aturan varian (R6). Pada langkah ini sistem membuat satu baris **malam** per malam menginap.
 4. **Check-in** (Resepsionis)
-   Tamu tiba. Status reservasi `confirmed` → `checked_in`. Status kamar → `occupied`. Folio dibuat otomatis dan baris biaya menginap dituliskan.
+   `confirmed` → `checked_in`. Status kamar → `occupied`. Folio dibuat otomatis.
 5. **Selama menginap — tambah biaya ke folio** (Resepsionis)
-   Biaya tambahan (laundry, minibar, dsb.) ditambahkan sebagai baris folio. Tiap penambahan langsung tercatat dengan waktu dan petugas.
+   Biaya tambahan (laundry, minibar, dsb.) dicatat sebagai baris folio.
 6. **Check-out** (Resepsionis)
-   Status reservasi `checked_in` → `checked_out`. Status kamar → `dirty` (menunggu kebersihan).
+   `checked_in` → `checked_out`. Status kamar → `dirty`.
 7. **Finalisasi folio** (Resepsionis)
-   Sistem menghitung service charge 10% dan PBJT 10% atas (subtotal + service). Folio difinalisasi, menjadi dasar invoice. Setelah final, folio tidak bisa diedit.
+   Sistem menghitung service charge 10% dan PBJT 10% atas (subtotal + service). Folio difinalisasi, menjadi dasar invoice.
 8. **Terbitkan invoice** (Resepsionis / Akuntansi)
    Dari folio final dibuat invoice ke tamu/perusahaan.
 9. **Catat pembayaran** (Resepsionis / Akuntansi)
-   Pembayaran dicatat, sisa tagihan diperbarui. Lunas ketika pembayaran = total tagihan.
+   Pembayaran dicatat; sisa tagihan diperbarui. Lunas ketika pembayaran = total tagihan.
 10. **Kamar kembali ke daftar bersih** (Housekeeping)
-    Housekeeping membersihkan, status kamar `dirty` → `clean`. Kamar kembali tersedia untuk reservasi baru.
+    `dirty` → `clean`; kamar kembali tersedia.
 
 ---
 
 ## 4. Data yang Dikelola
 
-Model inti modul `hotelpro`. Semua uang memakai field `Monetary` (Rupiah), bukan `Float`.
+Model inti modul `hotel`. Semua uang memakai field `Monetary` (Rupiah), bukan `Float`.
+
+### Diagram relasi data
+
+```mermaid
+erDiagram
+    ROOM_TYPE ||--o{ ROOM : "memiliki"
+    ROOM_TYPE ||--o{ RATE_PLAN : "berlaku"
+    ROOM ||--o{ RESERVATION : "ditempati"
+    PARTNER ||--o{ RESERVATION : "tamu"
+    RESERVATION ||--o{ NIGHT : "terdiri atas"
+    RATE_PLAN ||--o{ NIGHT : "menentukan tarif"
+```
 
 ### `hotel.room.type` — Tipe Kamar
 | Field | Tipe | Keterangan |
@@ -93,6 +102,7 @@ Model inti modul `hotelpro`. Semua uang memakai field `Monetary` (Rupiah), bukan
 | `capacity` | Integer | Kapasitas maksimum orang. |
 | `base_rate` | Monetary | Tarif dasar per malam (Rp). |
 | `room_ids` | One2many | Daftar kamar fisik tipe ini. |
+| `rate_plan_ids` | One2many | Rate plan yang berlaku untuk tipe ini. |
 
 ### `hotel.room` — Kamar Fisik
 | Field | Tipe | Keterangan |
@@ -104,16 +114,18 @@ Model inti modul `hotelpro`. Semua uang memakai field `Monetary` (Rupiah), bukan
 | `clean_status` | Selection | `clean` / `dirty`. |
 | `active` | Boolean | Kamar nonaktif (mis. renovasi). |
 
-### `hotel.rate` — Tarif
+### `hotel.rate.plan` — Rate Plan (dengan musim akhir pekan)
 | Field | Tipe | Keterangan |
 |---|---|---|
-| `name` | Char | Nama tarif (mis. "Weekend", "High Season"). |
+| `name` | Char | Nama rate plan (mis. "Musim Akhir Pekan"). |
 | `room_type_id` | Many2one | Berlaku untuk tipe kamar. |
 | `date_start` | Date | Mulai berlaku. |
 | `date_end` | Date | Akhir berlaku. |
-| `price_per_night` | Monetary | Harga per malam (Rp). |
+| `weekday_rate` | Monetary | Tarif per malam hari kerja (Senin–Kamis, Rp). |
+| `weekend_rate` | Monetary | Tarif per malam akhir pekan (Jumat & Sabtu, Rp). |
+| `weekend_days` | Selection | Hari yang dihitung akhir pekan. Default `jumat_sabtu`. |
 
-> Bila tidak ada tarif khusus yang berlaku pada suatu tanggal, sistem memakai `base_rate` tipe kamar.
+> Bila tidak ada rate plan yang berlaku pada suatu tanggal, sistem memakai `base_rate` tipe kamar.
 
 ### `hotel.reservation` — Reservasi
 | Field | Tipe | Keterangan |
@@ -124,120 +136,169 @@ Model inti modul `hotelpro`. Semua uang memakai field `Monetary` (Rupiah), bukan
 | `checkin_date` | Date | Tanggal check-in. |
 | `checkout_date` | Date | Tanggal check-out. |
 | `nights` | Integer | Jumlah malam (computed). |
-| `rate_per_night` | Monetary | Tarif terpakai per malam. |
-| `room_subtotal` | Monetary | `rate_per_night × nights`. |
+| `guest_count` | Integer | Jumlah tamu. |
+| `rate_plan_id` | Many2one | Rate plan terpakai. |
+| `night_ids` | One2many | Baris malam (satu per malam menginap). |
+| `room_total` | Monetary | Jumlah tarif seluruh malam. |
 | `state` | Selection | `draft` / `confirmed` / `checked_in` / `checked_out` / `cancelled`. |
-| `folio_id` | Many2one | Folio terkait. |
 
-### `hotel.folio` — Folio
+### `hotel.night` — Malam
 | Field | Tipe | Keterangan |
 |---|---|---|
-| `name` | Char | Nomor folio (sequence). |
-| `reservation_id` | Many2one | Reservasi pemilik folio. |
-| `line_ids` | One2many | Baris biaya. |
-| `room_subtotal` | Monetary | Subtotal menginap. |
-| `other_subtotal` | Monetary | Subtotal biaya lain. |
-| `service_charge` | Monetary | 10% × (room_subtotal + other_subtotal). |
-| `pbjt` | Monetary | 10% × (room_subtotal + other_subtotal + service_charge). |
-| `total` | Monetary | Grand total. |
-| `state` | Selection | `open` / `finalized`. |
+| `reservation_id` | Many2one | Reservasi induk. |
+| `date` | Date | Tanggal malam tersebut. |
+| `room_id` | Many2one | Kamar pada malam itu. |
+| `rate_plan_id` | Many2one | Rate plan yang menentukan tarif. |
+| `is_weekend` | Boolean | Apakah malam ini termasuk akhir pekan. |
+| `is_saturday` | Boolean | Apakah malam ini malam Sabtu (dipakai varian A). |
+| `rate` | Monetary | Tarif malam ini. |
 
-### `hotel.folio.line` — Baris Folio
-| Field | Tipe | Keterangan |
-|---|---|---|
-| `folio_id` | Many2one | Folio induk. |
-| `description` | Char | Uraian (mis. "Menginap 2 malam", "Laundry"). |
-| `category` | Selection | `room` / `service` / `other`. |
-| `quantity` | Float | Kuantitas. |
-| `unit_price` | Monetary | Harga satuan. |
-| `subtotal` | Monetary | `quantity × unit_price`. |
+> Model `hotel.night` merekam **satu baris per malam**. Ini membuat aturan varian A (malam Sabtu) dan penentuan tarif weekend dapat diperiksa secara eksplisit per malam.
 
 ---
 
-## 5. Aturan Bisnis
+## 5. Aturan Bisnis Global
 
-Setiap aturan ditulis sebagai kalimat yang bisa dibuktikan benar/salah, dan ditegakkan di **model** (constraint / method), bukan di view atau JavaScript. Aturan yang diawali **[constraint]** ditegakkan otomatis oleh sistem.
+Aturan yang diawali **[constraint]** ditegakkan otomatis oleh sistem di model.
 
-- **B1. [constraint]** Satu kamar fisik tidak boleh dipakai dua reservasi pada malam yang sama. Dua reservasi bentrok bila rentang malamnya beririsan.
-- **B2. [constraint]** `checkout_date` harus lebih besar dari `checkin_date`; jumlah malam minimal 1.
-- **B3. [constraint]** Jumlah tamu pada reservasi tidak boleh melebihi `capacity` tipe kamar.
-- **B4. [constraint]** Check-in hanya boleh dilakukan pada reservasi berstatus `confirmed`.
-- **B5. [constraint]** Check-out hanya boleh dilakukan pada reservasi berstatus `checked_in`.
-- **B6. [constraint]** Kamar tidak boleh di-check-in bila statusnya `dirty` atau `maintenance`.
-- **B7.** Saat check-in, status kamar menjadi `occupied`; saat check-out menjadi `dirty`.
-- **B8.** Kamar hanya berstatus `available` kembali setelah housekeeping mengubah `clean_status` menjadi `clean`.
-- **B9. [constraint]** Folio yang sudah `finalized` tidak boleh ditambah/diubah barisnya.
-- **B10. [constraint]** Invoice hanya boleh diterbitkan dari folio berstatus `finalized`.
-- **B11. [constraint]** Reservasi tidak boleh dibatalkan setelah status `checked_out`.
-- **B12.** Service charge dihitung 10% atas (subtotal menginap + subtotal biaya lain). PBJT dihitung 10% atas (subtotal menginap + subtotal biaya lain + service charge).
-- **B13. [constraint]** Kamar tidak boleh dihapus bila masih memiliki reservasi.
-- **B14.** Tarif khusus (`hotel.rate`) yang berlaku pada tanggal menginap menggantikan `base_rate`; hanya satu tarif khusus boleh berlaku per tipe kamar per tanggal.
+- **B1. [constraint]** `checkout_date` harus lebih besar dari `checkin_date`; jumlah malam minimal 1.
+- **B2. [constraint]** Satu kamar fisik tidak boleh dipakai dua reservasi pada malam yang sama (rentang malam beririsan).
+- **B3. [constraint]** Jumlah tamu tidak boleh melebihi kapasitas tipe kamar.
+- **B4. [constraint]** Check-in hanya dari status `confirmed`; check-out hanya dari `checked_in`.
+- **B5. [constraint]** Kamar tidak boleh di-check-in bila status `dirty` atau `maintenance`.
+- **B6.** Saat check-in kamar → `occupied`; saat check-out kamar → `dirty`.
+- **B7.** Kamar kembali `available` hanya setelah housekeeping mengubah `clean_status` → `clean`.
+- **B8. [constraint]** Kamar tidak boleh dihapus bila masih punya reservasi.
+- **B9.** Rate plan yang berlaku pada tanggal menginap menggantikan `base_rate`; hanya satu rate plan boleh berlaku per tipe kamar per tanggal.
 
 ---
 
-## 6. Contoh Angka (Hitungan Lengkap)
+## 6. Spesifikasi Fitur Reservasi
 
-Tamu menginap **2 malam** di kamar tipe Deluxe.
+Bagian ini adalah spesifikasi inti yang dibangun dan dibuktikan pada tugas ini, mengikuti pola materi kursus (tujuan, data, aturan bernomor, contoh angka, di luar cakupan, kriteria selesai).
 
-| Komponen | Perhitungan | Hasil |
-|---|---|---|
-| Tarif per malam | — | Rp500.000 |
-| Jumlah malam | — | 2 |
-| Subtotal menginap | 2 × Rp500.000 | **Rp1.000.000** |
-| Biaya lain (laundry) | — | Rp100.000 |
-| Subtotal biaya lain | — | Rp100.000 |
-| Service charge (10%) | 10% × (1.000.000 + 100.000) | **Rp110.000** |
-| PBJT (10%) | 10% × (1.000.000 + 100.000 + 110.000) | **Rp121.000** |
-| **Total tagihan** | 1.000.000 + 100.000 + 110.000 + 121.000 | **Rp1.331.000** |
+### 6.1 Tujuan
+Reservasi adalah jantung operasional hotel: mencatat siapa menginap di kamar mana pada malam mana, dan memastikan satu kamar tidak dipakai dua kali. Fitur ini menangani pembuatan, konfirmasi, pembatalan, check-in, dan check-out reservasi, beserta penetapan tarif per malam.
 
-Jika tidak ada biaya lain (hanya menginap):
+**Tujuan khusus varian A:** mengoptimalkan okupansi akhir pekan dengan melarang reservasi yang mencakup malam Sabtu tetapi hanya 1 malam.
 
-| Komponen | Perhitungan | Hasil |
-|---|---|---|
-| Subtotal menginap | 2 × Rp500.000 | Rp1.000.000 |
-| Service charge (10%) | 10% × 1.000.000 | Rp100.000 |
-| PBJT (10%) | 10% × 1.100.000 | Rp110.000 |
-| **Total tagihan** | — | **Rp1.210.000** |
+### 6.2 Data
+- `hotel.room.type` (tipe kamar), `hotel.room` (kamar), `hotel.rate.plan` (rate plan + musim akhir pekan), `hotel.reservation` (reservasi), `hotel.night` (malam).
+- Field kunci dan relasi seperti pada Bagian 4.
 
-Angka-angka di atas menjadi acuan uji (lihat Kriteria Selesai S8).
+### 6.3 Aturan bernomor
+Aturan reservasi, ditegakkan di model. Aturan varian A ditandai **[Varian A]**.
+
+- **R1. [constraint]** `checkout_date > checkin_date`; minimal 1 malam.
+- **R2. [constraint]** Satu kamar tidak boleh dipakai dua reservasi pada malam yang sama.
+- **R3. [constraint]** `guest_count ≤ capacity` tipe kamar.
+- **R4. [constraint]** Check-in hanya dari `confirmed`; check-out hanya dari `checked_in`; pembatalan dilarang setelah `checked_out`.
+- **R5. [constraint]** Kamar tidak boleh di-check-in bila `dirty` atau `maintenance`.
+- **R6. [Varian A — constraint]** Reservasi yang mencakup **malam Sabtu** wajib memiliki **minimal 2 malam**.
+  - Malam Sabtu didefinisikan sebagai malam yang tanggalnya hari Sabtu (mis. malam tanggal 12 Des 2026, yang menginap dari Sabtu ke Minggu).
+  - Aturan ini **tidak ada** di source code Jago Hotel.
+- **R7.** Saat konfirmasi, sistem membuat satu baris `hotel.night` per malam menginap; tarif tiap malam ditentukan rate plan (weekend vs weekday) atau `base_rate` bila tak ada rate plan.
+- **R8. [constraint]** Hanya satu rate plan boleh berlaku per tipe kamar per tanggal.
+- **R9.** Saat check-in kamar → `occupied`; saat check-out kamar → `dirty`.
+
+### 6.4 Contoh angka
+Rate plan Deluxe: tarif hari kerja **Rp500.000**, tarif akhir pekan **Rp600.000**. Akhir pekan = malam Jumat & Sabtu.
+
+**Contoh 1 — Menginap 2 malam hari kerja (lolos semua aturan):**
+| Malam | Tanggal | Hari | Tarif |
+|---|---|---|---|
+| 1 | 14 Des 2026 | Senin | Rp500.000 |
+| 2 | 15 Des 2026 | Selasa | Rp500.000 |
+| **Total** | | | **Rp1.000.000** |
+
+Tidak mencakup malam Sabtu → varian A tidak berlaku. Reservasi valid.
+
+**Contoh 2 — Menginap 1 malam Sabtu (DITOLAK varian A):**
+| Malam | Tanggal | Hari | Tarif |
+|---|---|---|---|
+| 1 | 12 Des 2026 | Sabtu | Rp600.000 |
+| **Total** | | | **Rp600.000** |
+
+Mencakup malam Sabtu (12 Des), hanya 1 malam → **melanggar R6, ditolak sistem**.
+
+**Contoh 3 — Menginap 2 malam Jumat–Sabtu (lolos varian A):**
+| Malam | Tanggal | Hari | Tarif |
+|---|---|---|---|
+| 1 | 11 Des 2026 | Jumat | Rp600.000 |
+| 2 | 12 Des 2026 | Sabtu | Rp600.000 |
+| **Total** | | | **Rp1.200.000** |
+
+Mencakup malam Sabtu dan total 2 malam → **lolos R6**. Reservasi valid.
+
+**Contoh 4 — Menginap 3 malam Kamis–Sabtu (lolos varian A, campur tarif):**
+| Malam | Tanggal | Hari | Tarif |
+|---|---|---|---|
+| 1 | 10 Des 2026 | Kamis | Rp500.000 |
+| 2 | 11 Des 2026 | Jumat | Rp600.000 |
+| 3 | 12 Des 2026 | Sabtu | Rp600.000 |
+| **Total** | | | **Rp1.700.000** |
+
+### 6.5 Di luar cakupan
+- Pembayaran, invoice, dan perhitungan PBJT/service charge (direncanakan pada modul/fase terpisah).
+- Reservasi multi-kamar dalam satu pesanan.
+- Integrasi channel manager / OTA.
+- Portal tamu / self check-in.
+- Diskon, program loyalitas, dan kredit poin.
+
+### 6.6 Kriteria selesai
+- **S1.** Reservasi valid → `draft`, lalu `confirmed`; baris `hotel.night` dibuat satu per malam (R7).
+- **S2.** Reservasi kedua beririsan malam pada kamar sama → ditolak (R2).
+- **S3.** `checkout_date ≤ checkin_date` → ditolak (R1).
+- **S4.** `guest_count > capacity` → ditolak (R3).
+- **S5.** Check-in dari `draft` ditolak; dari `confirmed` berhasil (R4).
+- **S6.** Check-in → kamar `occupied`; check-out → kamar `dirty` (R9).
+- **S7.** Housekeeping `clean` → kamar `available` (B7).
+- **S8.** **[Varian A]** Reservasi 1 malam yang mencakup malam Sabtu → ditolak (R6).
+- **S9.** **[Varian A]** Reservasi 2 malam yang mencakup malam Sabtu → diterima (R6).
+- **S10.** Tarif per malam mengikuti rate plan: malam weekend Rp600.000, malam weekday Rp500.000 (R7, Contoh 4).
+- **S11.** Menghapus kamar yang masih punya reservasi → ditolak (B8).
+- **S12.** Resepsionis tidak dapat mengubah rate plan; Manajer dapat (matriks Bagian 2).
+- **S13.** Housekeeping tidak dapat melihat nominal tagihan folio (matriks Bagian 2).
 
 ---
 
-## 7. Di Luar Cakupan
+## 7. Diagram Status Reservasi
 
-Sengaja **tidak** dibangun pada fase ini, agar modul tetap fokus. Claude tidak boleh menambahkan fitur berikut tanpa persetujuan:
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> confirmed: confirm()
+    draft --> cancelled: cancel()
+    confirmed --> checked_in: check_in()
+    confirmed --> cancelled: cancel()
+    checked_in --> checked_out: check_out()
+    checked_out --> [*]
+    cancelled --> [*]
+```
+
+**Ringkasan transisi:**
+- `draft` → `confirmed` (konfirmasi; di sini baris malam dibuat & varian A divalidasi).
+- `draft` / `confirmed` → `cancelled` (pembatalan).
+- `confirmed` → `checked_in` (check-in).
+- `checked_in` → `checked_out` (check-out).
+- `checked_out` dan `cancelled` adalah status akhir.
+
+---
+
+## 8. Di Luar Cakupan Global
+
+Sengaja **tidak** dibangun pada fase ini. Claude tidak boleh menambahkan fitur berikut tanpa persetujuan:
 
 1. Integrasi channel manager / OTA (Booking.com, Traveloka, dsb.).
 2. Reservasi multi-kamar dalam satu pesanan.
-3. Sistem housekeeping lanjutan (penugasan shift, jadwal petugas, checklist per kamar).
+3. Sistem housekeeping lanjutan (penugasan shift, jadwal, checklist per kamar).
 4. Inventory F&B / restoran / minibar terintegrasi stok.
 5. Penggajian (payroll) dan manajemen karyawan.
 6. Program loyalitas / poin tamu.
 7. Pembayaran online / payment gateway.
-8. Laporan keuangan lanjutan di luar yang tersedia dari Odoo Accounting bawaan.
+8. Laporan keuangan lanjutan di luar Odoo Accounting bawaan.
 9. Modul banquet / event / meeting room.
 10. Portal tamu untuk self check-in.
-
----
-
-## 8. Kriteria Selesai
-
-Modul dianggap selesai bila seluruh skenario uji berikut lulus. Skenario dipetakan ke test di `addons/hotelpro/tests/`.
-
-- **S1.** Membuat reservasi valid (kamar bebas, tanggal benar) menghasilkan status `draft`, lalu `confirmed`.
-- **S2.** Membuat reservasi kedua yang beririsan malam pada kamar yang sama **ditolak** (B1).
-- **S3.** Reservasi dengan `checkout_date <= checkin_date` **ditolak** (B2).
-- **S4.** Reservasi dengan jumlah tamu melebihi kapasitas tipe kamar **ditolak** (B3).
-- **S5.** Check-in pada reservasi berstatus `draft` **ditolak**; hanya `confirmed` yang boleh (B4).
-- **S6.** Setelah check-in, status kamar `occupied`; setelah check-out, status kamar `dirty` (B7).
-- **S7.** Housekeeping mengubah `clean_status` → `clean`, kamar kembali `available` (B8).
-- **S8.** Folio untuk 2 malam × Rp500.000 + laundry Rp100.000 menghasilkan service Rp110.000, PBJT Rp121.000, total Rp1.331.000 (sesuai Bagian 6).
-- **S9.** Menambah baris pada folio yang sudah `finalized` **ditolak** (B9).
-- **S10.** Menerbitkan invoice dari folio berstatus `open` **ditolak**; hanya dari `finalized` (B10).
-- **S11.** Membatalkan reservasi berstatus `checked_out` **ditolak** (B11).
-- **S12.** Menghapus kamar yang masih punya reservasi **ditolak** (B13).
-- **S13.** Resepsionis tidak dapat mengubah tarif; Manajer dapat (matriks Bagian 2).
-- **S14.** Housekeeping tidak dapat melihat nominal tagihan folio (matriks Bagian 2).
 
 ---
 

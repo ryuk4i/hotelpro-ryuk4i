@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_hotel_root"
+              name="Hotel"
+              sequence="20"/>
+
+    <menuitem id="menu_hotel_room_type"
+              name="Tipe Kamar"
+              parent="menu_hotel_root"
+              action="action_hotel_room_type"
+              sequence="10"/>
+
+    <menuitem id="menu_hotel_room"
+              name="Kamar"
+              parent="menu_hotel_root"
+              action="action_hotel_room"
+              sequence="20"/>
+
+    <menuitem id="menu_hotel_rate_plan"
+              name="Rate Plan"
+              parent="menu_hotel_root"
+              action="action_hotel_rate_plan"
+              sequence="30"/>
+
+    <menuitem id="menu_hotel_reservation"
+              name="Reservasi"
+              parent="menu_hotel_root"
+              action="action_hotel_reservation"
+              sequence="40"/>
+</odoo>

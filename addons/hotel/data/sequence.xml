@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+        <record id="seq_hotel_reservation" model="ir.sequence">
+            <field name="name">Nomor Reservasi Hotel</field>
+            <field name="code">hotel.reservation</field>
+            <field name="prefix">RES/</field>
+            <field name="padding">5</field>
+            <field name="number_next">1</field>
+        </record>
+    </data>
+</odoo>
