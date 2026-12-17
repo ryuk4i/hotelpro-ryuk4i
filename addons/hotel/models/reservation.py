@@ -31,6 +31,15 @@ class Reservation(models.Model):
         string='Mata Uang',
         default=lambda self: self.env.company.currency_id,
     )
+    folio_line_ids = fields.One2many('hotel.folio.line', 'reservation_id', string='Baris Folio')
+    subtotal_dpp = fields.Monetary(
+        string='Subtotal (DPP)', compute='_compute_tax_summary', store=True, currency_field='currency_id')
+    service_charge = fields.Monetary(
+        string='Service Charge', compute='_compute_tax_summary', store=True, currency_field='currency_id')
+    pbjt = fields.Monetary(
+        string='PBJT', compute='_compute_tax_summary', store=True, currency_field='currency_id')
+    total_tagihan = fields.Monetary(
+        string='Total Tagihan', compute='_compute_tax_summary', store=True, currency_field='currency_id')
     state = fields.Selection([
         ('draft', 'Draft'),
         ('confirmed', 'Terkonfirmasi'),
@@ -66,6 +75,130 @@ class Reservation(models.Model):
     def _compute_room_total(self):
         for rec in self:
             rec.room_total = sum(rec.night_ids.mapped('rate'))
+
+    def _get_hotel_taxes(self):
+        """Ambil record pajak Service Charge dan PBJT (tarif tidak ditulis di kode)."""
+        Tax = self.env['account.tax']
+        service = Tax.search(
+            [('hotel_is_service_charge', '=', True), ('type_tax_use', '=', 'sale')], limit=1)
+        pbjt = Tax.search(
+            [('hotel_is_pbjt', '=', True), ('type_tax_use', '=', 'sale')], limit=1)
+        return service, pbjt
+
+    def _split_amount(self, taxes, amount):
+        """Pecah harga nett (sudah termasuk pajak) menjadi DPP, pajak per akun, dan total.
+
+        Faktor penyesuaian diturunkan dari mesin pajak Odoo (compute_all), bukan angka di kode.
+        """
+        res_unit = taxes.compute_all(
+            1.0, currency=self.currency_id, quantity=1.0, partner=self.guest_id)
+        factor = res_unit['total_included'] or 1.0
+        base = amount / factor
+        res = taxes.compute_all(
+            base, currency=self.currency_id, quantity=1.0, partner=self.guest_id)
+        tax_map = {t['id']: t['amount'] for t in res['taxes']}
+        return res['total_excluded'], tax_map, res['total_included']
+
+    @api.depends('night_ids.rate', 'folio_line_ids.price_unit', 'folio_line_ids.qty',
+                 'folio_line_ids.tax_ids', 'room_id.room_type_id.is_nett', 'currency_id')
+    def _compute_tax_summary(self):
+        for rec in self:
+            service_tax, pbjt_tax = rec._get_hotel_taxes()
+            taxes = service_tax | pbjt_tax
+            dpp = service = pbjt = total = 0.0
+            if taxes:
+                is_nett = rec.room_id.room_type_id.is_nett
+                for night in rec.night_ids:
+                    if is_nett:
+                        n_dpp, tax_map, n_total = rec._split_amount(taxes, night.rate)
+                        dpp += n_dpp
+                        total += n_total
+                        service += tax_map.get(service_tax.id, 0.0)
+                        pbjt += tax_map.get(pbjt_tax.id, 0.0)
+                    else:
+                        res = taxes.compute_all(
+                            night.rate, currency=rec.currency_id, quantity=1.0,
+                            partner=rec.guest_id)
+                        dpp += res['total_excluded']
+                        total += res['total_included']
+                        for t in res['taxes']:
+                            if t['id'] == service_tax.id:
+                                service += t['amount']
+                            elif t['id'] == pbjt_tax.id:
+                                pbjt += t['amount']
+                for line in rec.folio_line_ids:
+                    line_taxes = line.tax_ids or taxes
+                    res = line_taxes.compute_all(
+                        line.price_unit * line.qty, currency=rec.currency_id, quantity=1.0,
+                        product=line.product_id, partner=rec.guest_id, handle_price_include=False)
+                    dpp += res['total_excluded']
+                    total += res['total_included']
+                    for t in res['taxes']:
+                        if t['id'] == service_tax.id:
+                            service += t['amount']
+                        elif t['id'] == pbjt_tax.id:
+                            pbjt += t['amount']
+            rec.subtotal_dpp = dpp
+            rec.service_charge = service
+            rec.pbjt = pbjt
+            rec.total_tagihan = total
+
+    def action_create_invoice(self):
+        """Buat dan posting invoice dari malam & charge folio yang belum ditagih."""
+        self.ensure_one()
+        State = dict(self._fields['state'].selection)
+        if self.state in ('draft', 'cancelled', 'no_show'):
+            raise UserError(_('Invoice tidak dapat dibuat untuk reservasi berstatus "%s".')
+                            % State.get(self.state, self.state))
+        nights = self.night_ids.filtered(lambda n: not n.invoiced)
+        folios = self.folio_line_ids.filtered(lambda f: not f.invoiced)
+        if not nights and not folios:
+            raise UserError(_('Tidak ada baris yang belum ditagih pada reservasi ini.'))
+
+        service_tax, pbjt_tax = self._get_hotel_taxes()
+        taxes = service_tax | pbjt_tax
+        is_nett = self.room_id.room_type_id.is_nett
+        income_account = self.env['account.account'].sudo().search(
+            [('account_type', '=', 'income')], limit=1)
+
+        line_vals = []
+        sources = []
+        for night in nights:
+            if is_nett and taxes:
+                dpp = self._split_amount(taxes, night.rate)[0]
+            else:
+                dpp = night.rate
+            line_vals.append((0, 0, {
+                'name': _('Kamar %(room)s - %(date)s') % {'room': night.room_id.name, 'date': night.date},
+                'quantity': 1.0,
+                'price_unit': dpp,
+                'tax_ids': [(6, 0, taxes.ids)],
+                'account_id': income_account.id,
+            }))
+            sources.append(('night', night))
+        for folio in folios:
+            line_vals.append((0, 0, {
+                'name': folio.description or dict(folio._fields['category'].selection).get(folio.category),
+                'quantity': folio.qty,
+                'price_unit': folio.price_unit,
+                'tax_ids': [(6, 0, (folio.tax_ids or taxes).ids)],
+                'account_id': income_account.id,
+            }))
+            sources.append(('folio', folio))
+
+        move = self.env['account.move'].sudo().create({
+            'move_type': 'out_invoice',
+            'partner_id': self.guest_id.id,
+            'invoice_date': fields.Date.context_today(self),
+            'invoice_origin': self.name,
+            'invoice_line_ids': line_vals,
+        })
+        move.action_post()
+
+        product_lines = move.invoice_line_ids
+        for (kind, source), inv_line in zip(sources, product_lines):
+            source.write({'invoiced': True, 'invoice_line_id': inv_line.id})
+        return True
 
     @api.constrains('checkin_date', 'checkout_date')
     def _check_dates(self):

@@ -15,6 +15,7 @@
                             <field name="capacity"/>
                             <field name="base_rate"/>
                             <field name="currency_id"/>
+                            <field name="is_nett"/>
                         </group>
                     </group>
                     <group string="Kamar pada tipe ini">
@@ -37,6 +38,7 @@
                 <field name="code"/>
                 <field name="capacity"/>
                 <field name="base_rate"/>
+                <field name="is_nett"/>
             </list>
         </field>
     </record>

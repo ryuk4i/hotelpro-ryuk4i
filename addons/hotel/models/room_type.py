@@ -14,6 +14,10 @@ class RoomType(models.Model):
         currency_field='currency_id',
         help='Tarif per malam bila tidak ada rate plan yang berlaku.',
     )
+    is_nett = fields.Boolean(
+        string='Harga Nett',
+        help='Harga sudah termasuk Service Charge dan PBJT (varian A).',
+    )
     currency_id = fields.Many2one(
         'res.currency',
         string='Mata Uang',

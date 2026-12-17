@@ -11,6 +11,7 @@
                     <button name="mark_no_show" string="Tidak Datang" type="object" invisible="state != 'confirmed'"/>
                     <button name="check_out" string="Check-out" type="object" invisible="state != 'checked_in'"/>
                     <button name="cancel" string="Batalkan" type="object" invisible="state not in ('draft', 'confirmed')"/>
+                    <button name="action_create_invoice" string="Buat Invoice" type="object" class="btn-primary" invisible="state in ('draft', 'cancelled', 'no_show')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
                 <sheet>
@@ -29,10 +30,32 @@
                             <field name="room_total"/>
                             <field name="currency_id"/>
                         </group>
+                        <group string="Ringkasan Tagihan">
+                            <field name="subtotal_dpp"/>
+                            <field name="service_charge"/>
+                            <field name="pbjt"/>
+                            <field name="total_tagihan"/>
+                        </group>
                     </group>
                     <notebook>
                         <page string="Malam">
                             <field name="night_ids"/>
+                        </page>
+                        <page string="Folio">
+                            <field name="folio_line_ids">
+                                <list editable="bottom">
+                                    <field name="date"/>
+                                    <field name="category"/>
+                                    <field name="description"/>
+                                    <field name="qty"/>
+                                    <field name="price_unit"/>
+                                    <field name="tax_ids" widget="many2many_tags"/>
+                                    <field name="amount_subtotal"/>
+                                    <field name="amount_tax"/>
+                                    <field name="amount_total"/>
+                                    <field name="invoiced" readonly="1"/>
+                                </list>
+                            </field>
                         </page>
                     </notebook>
                 </sheet>

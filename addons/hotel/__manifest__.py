@@ -10,7 +10,7 @@ wajib minimal 2 malam.
     """,
     'author': 'HotelPro',
     'license': 'LGPL-3',
-    'depends': ['base'],
+    'depends': ['base', 'account', 'l10n_id'],
     'data': [
         'security/groups.xml',
         'security/ir.model.access.csv',
@@ -21,6 +21,7 @@ wajib minimal 2 malam.
         'views/reservation_views.xml',
         'views/menus.xml',
         'data/sequence.xml',
+        'data/account_data.xml',
     ],
     'demo': ['data/demo_data.xml'],
     'installable': True,

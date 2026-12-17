@@ -266,6 +266,71 @@ Mencakup malam Sabtu dan total 2 malam → **lolos R6**. Reservasi valid.
 
 ---
 
+## 6A. Folio & Tagihan (Pertemuan 4 / LIK-03)
+
+### 6A.1 Tujuan
+Mengubah tagihan tamu menjadi dokumen akuntansi resmi: folio (semua tagihan selama menginap) → invoice → jurnal, dengan pajak hotel "++" dihitung oleh mesin pajak Odoo (`account.tax`), bukan angka di kode. Varian tugas: **A — Harga nett** (tipe kamar tertentu dijual dengan harga sudah termasuk service & PBJT).
+
+### 6A.2 Data
+- **Baris malam** (`hotel.night`): satu baris per malam dengan tarif malam itu (dari reservasi). Punya penanda `invoiced`.
+- **Baris folio** (`hotel.folio.line`): charge tambahan (laundry, minibar, restoran, early check-in, late check-out, kerusakan, lain-lain). Field: tanggal, kategori, produk, qty, harga satuan, pajak (dari produk), jumlah, penanda `invoiced`.
+- **Kategori**: `laundry`, `minibar`, `restoran`, `early_check_in`, `late_check_out`, `kerusakan`, `lain`.
+- **Ringkasan reservasi** (`hotel.reservation`): `subtotal_dpp`, `service_charge`, `pbjt`, `total_tagihan` (semuanya terhitung dari mesin pajak).
+- **Tipe kamar** (`hotel.room.type`): flag `is_nett` (harga sudah termasuk service & PBJT).
+
+### 6A.3 Aturan bernomor
+Aturan folio (dari bacaan bagian 5):
+1. Charge hanya bisa ditambahkan ke reservasi yang masih terbuka (`draft`, `confirmed`, `checked_in`).
+2. Baris yang sudah ditagih (`invoiced = True`) tidak boleh diubah atau dihapus.
+3. Hanya Manajer (`hotel.group_manajer`) yang boleh menghapus charge.
+4. Charge tidak boleh bertanggal hari yang sudah ditutup night audit (night audit dibahas Pertemuan 5; di luar cakupan fase ini).
+5. Pajak baris folio diambil dari pajak produk, bukan diketik manual.
+
+Aturan pajak:
+6. Service charge dan PBJT adalah `account.tax`. **Service charge** urutan 1 dengan "memengaruhi dasar pajak berikutnya" (`include_base_amount = True`) dan penanda `hotel_is_service_charge`; **PBJT** urutan 2. Tarif diambil dari `account.tax`, tidak pernah ditulis di kode.
+7. Total "++" adalah 1,1 × 1,1 = **1,21** (bukan 1,20): PBJT dihitung dari harga + service.
+8. **[Varian A]** Untuk tipe kamar `is_nett`, harga malam sudah termasuk service & PBJT. Ringkasan, invoice, dan jurnal harus memecahnya mundur: `DPP = nett ÷ 1,21`, lalu `service = DPP × 10%`, `PBJT = (DPP + service) × 10%`. Perhitungan memakai mesin pajak dengan `handle_price_include = True`.
+
+Aturan invoice (`action_create_invoice` dari bacaan bagian 6):
+9. Tolak bila reservasi masih `draft`, `cancelled`, atau `no_show`.
+10. Susun baris invoice dari malam dan baris folio yang **belum** ditagih: satu baris per malam, satu baris diskon (nilai negatif) bila ada, satu baris per charge folio.
+11. Buat `account.move` bertipe `out_invoice` untuk pihak yang ditagih: perusahaan bila tamu korporat, tamunya sendiri bila bukan.
+12. Tandai semua baris yang masuk invoice dengan `invoiced = True`, agar tidak tertagih dua kali bila tombol ditekan lagi.
+13. Posting invoice (`action_post`) sehingga jurnal terbentuk.
+
+### 6A.4 Contoh angka
+Tarif pajak acuan: Service Charge 10%, PBJT 10%.
+
+**Contoh "++" (harga belum termasuk pajak):** DPP Rp1.420.000 → Service Rp142.000 → PBJT Rp156.200 → **Total Rp1.718.200**.
+
+**Contoh varian A (nett):** harga nett **Rp1.210.000** → DPP = 1.210.000 ÷ 1,21 = **Rp1.000.000** → Service 10% = **Rp100.000** → PBJT 10% × (1.000.000 + 100.000) = **Rp110.000** → Total (nett) **Rp1.210.000**.
+
+**Jurnal invoice yang terbentuk** (harga "++", contoh di atas):
+
+| Akun | Debit | Kredit |
+|---|---|---|
+| Piutang Usaha | 1.718.200 | |
+| Pendapatan kamar & layanan | | 1.420.000 |
+| Hutang Service Charge (21220020) | | 142.000 |
+| Hutang PBJT (21220010) | | 156.200 |
+| **Jumlah** | **1.718.200** | **1.718.200** |
+
+### 6A.5 Di luar cakupan
+- Pembayaran/DP, pelunasan invoice, dan night audit (Pertemuan 5).
+- Diskon korporat (varian B) dan pajak berbeda per kategori (varian C).
+- Multi-mata uang dan multi-perusahaan.
+- Integrasi F&B/restoran atau persediaan.
+
+### 6A.6 Kriteria selesai
+1. PRD punya bagian Folio & Tagihan lengkap dengan aturan varian A.
+2. Service charge dan PBJT memakai `account.tax` berurutan (service memengaruhi dasar PBJT) dan akun Hutang Service Charge + Hutang PBJT, bukan tarif di kode.
+3. Tabel hitungan manual vs ringkasan vs invoice vs jurnal cocok sampai rupiah (selisih pembulatan dijelaskan).
+4. Setiap baris jurnal invoice dijelaskan dengan kalimat sendiri.
+5. Terbukti invoice kedua hanya berisi charge yang belum ditagih.
+6. Bagian Temuan terisi.
+
+---
+
 ## 7. Diagram Status Reservasi
 
 ```mermaid

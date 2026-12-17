@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Akun kewajiban khusus hotel (tidak ada di COA bawaan) -->
+        <record id="acc_hutang_pbjt" model="account.account">
+            <field name="name">Hutang PBJT</field>
+            <field name="code">21220010</field>
+            <field name="account_type">liability_current</field>
+            <field name="company_ids" eval="[(6,0,[ref('base.main_company')])]"/>
+        </record>
+        <record id="acc_hutang_service" model="account.account">
+            <field name="name">Hutang Service Charge</field>
+            <field name="code">21220020</field>
+            <field name="account_type">liability_current</field>
+            <field name="company_ids" eval="[(6,0,[ref('base.main_company')])]"/>
+        </record>
+
+        <!-- Pajak hotel "++": Service Charge (urutan 1, memengaruhi dasar berikutnya) lalu PBJT (urutan 2) -->
+        <record id="tax_service_charge" model="account.tax">
+            <field name="name">Service Charge 10%</field>
+            <field name="amount">10</field>
+            <field name="amount_type">percent</field>
+            <field name="type_tax_use">sale</field>
+            <field name="sequence">1</field>
+            <field name="include_base_amount" eval="True"/>
+            <field name="hotel_is_service_charge" eval="True"/>
+            <field name="invoice_repartition_line_ids" eval="[(5,0,0),(0,0,{'repartition_type':'base','factor_percent':100}),(0,0,{'repartition_type':'tax','factor_percent':100,'account_id':ref('acc_hutang_service')})]"/>
+            <field name="refund_repartition_line_ids" eval="[(5,0,0),(0,0,{'repartition_type':'base','factor_percent':100}),(0,0,{'repartition_type':'tax','factor_percent':100,'account_id':ref('acc_hutang_service')})]"/>
+        </record>
+        <record id="tax_pbjt" model="account.tax">
+            <field name="name">PBJT 10%</field>
+            <field name="amount">10</field>
+            <field name="amount_type">percent</field>
+            <field name="type_tax_use">sale</field>
+            <field name="sequence">2</field>
+            <field name="hotel_is_pbjt" eval="True"/>
+            <field name="invoice_repartition_line_ids" eval="[(5,0,0),(0,0,{'repartition_type':'base','factor_percent':100}),(0,0,{'repartition_type':'tax','factor_percent':100,'account_id':ref('acc_hutang_pbjt')})]"/>
+            <field name="refund_repartition_line_ids" eval="[(5,0,0),(0,0,{'repartition_type':'base','factor_percent':100}),(0,0,{'repartition_type':'tax','factor_percent':100,'account_id':ref('acc_hutang_pbjt')})]"/>
+        </record>
+    </data>
+</odoo>

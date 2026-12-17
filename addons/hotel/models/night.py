@@ -20,6 +20,10 @@ class Night(models.Model):
     currency_id = fields.Many2one(
         'res.currency', string='Mata Uang', related='reservation_id.currency_id', store=True,
     )
+    invoiced = fields.Boolean(string='Sudah Ditagih', default=False, copy=False)
+    invoice_line_id = fields.Many2one(
+        'account.move.line', string='Baris Invoice', readonly=True, copy=False,
+    )
 
     @api.depends('date', 'rate_plan_id')
     def _compute_flags(self):

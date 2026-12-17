@@ -21,3 +21,7 @@ access_hotel_room_user,hotel.room.user,model_hotel_room,base.group_user,1,0,0,0
 access_hotel_rate_plan_user,hotel.rate.plan.user,model_hotel_rate_plan,base.group_user,1,0,0,0
 access_hotel_reservation_user,hotel.reservation.user,model_hotel_reservation,base.group_user,1,0,0,0
 access_hotel_night_user,hotel.night.user,model_hotel_night,base.group_user,1,0,0,0
+
+access_hotel_folio_line_resep,hotel.folio.line.resepsionis,model_hotel_folio_line,hotel.group_resepsionis,1,1,1,0
+access_hotel_folio_line_manajer,hotel.folio.line.manajer,model_hotel_folio_line,hotel.group_manajer,1,1,1,1
+access_hotel_folio_line_akuntansi,hotel.folio.line.akuntansi,model_hotel_folio_line,hotel.group_akuntansi,1,0,0,0
