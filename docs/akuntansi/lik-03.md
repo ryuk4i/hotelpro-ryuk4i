@@ -72,4 +72,4 @@ Test `test_second_invoice_only_new_charge` (lulus): setelah invoice pertama, dit
 2. **Pecahan harga nett tidak jalan dengan `handle_price_include`.** `compute_all(handle_price_include=True)` tidak memecah mundur karena pajak kita `price_include=False` (dipakai bersama untuk "++"). Penyebab: `handle_price_include` hanya berlaku bila pajak ber-`price_include`. Perbaikan: turunkan faktor dari `compute_all(1.0)` lalu bagi harga nett (method `_split_amount`), dipakai di ringkasan dan invoice.
 3. **`UnboundLocalError: '_'`.** Di `action_create_invoice` saya menulis `dpp, _, _ = ...`, sehingga variabel buang `_` menutupi fungsi terjemahan `_`. Perbaikan: ambil indeks hasil `[0]` alih-alih unpacking ke `_`.
 
-**Commit:** perubahan masih di working tree (belum di-commit) saat dokumen ini ditulis; hash commit menyusul setelah di-commit.
+**Commit:** `29282c9` (Folio, pajak hotel (++), invoice & jurnal + varian A nett).
