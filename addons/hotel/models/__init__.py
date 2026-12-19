@@ -5,3 +5,6 @@ from . import reservation
 from . import night
 from . import account_tax
 from . import folio_line
+from . import res_company
+from . import account_move
+from . import night_audit

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hotel_night_audit_form" model="ir.ui.view">
+        <field name="name">hotel.night.audit.form</field>
+        <field name="model">hotel.night.audit</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_close" string="Tutup Hari" type="object" class="btn-primary" invisible="state == 'closed'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="audit_date"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                    </group>
+                    <group string="Statistik Hari">
+                        <group>
+                            <field name="rooms_available"/>
+                            <field name="rooms_occupied"/>
+                            <field name="room_revenue"/>
+                        </group>
+                        <group>
+                            <field name="occupancy"/>
+                            <field name="adr"/>
+                            <field name="revpar"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hotel_night_audit_tree" model="ir.ui.view">
+        <field name="name">hotel.night.audit.tree</field>
+        <field name="model">hotel.night.audit</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="audit_date"/>
+                <field name="state"/>
+                <field name="rooms_available"/>
+                <field name="rooms_occupied"/>
+                <field name="occupancy"/>
+                <field name="adr"/>
+                <field name="revpar"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_hotel_night_audit" model="ir.actions.act_window">
+        <field name="name">Night Audit</field>
+        <field name="res_model">hotel.night.audit</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_hotel_night_audit"
+              name="Night Audit"
+              parent="menu_hotel_root"
+              action="action_hotel_night_audit"
+              sequence="50"/>
+</odoo>

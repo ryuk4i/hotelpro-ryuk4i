@@ -1,4 +1,5 @@
-from datetime import timedelta
+import math
+from datetime import datetime, time, timedelta
 
 from odoo import models, fields, api
 from odoo.exceptions import UserError, ValidationError
@@ -40,6 +41,24 @@ class Reservation(models.Model):
         string='PBJT', compute='_compute_tax_summary', store=True, currency_field='currency_id')
     total_tagihan = fields.Monetary(
         string='Total Tagihan', compute='_compute_tax_summary', store=True, currency_field='currency_id')
+    corporate_id = fields.Many2one('res.partner', string='Perusahaan', domain=[('is_company', '=', True)])
+    invoice_partner_id = fields.Many2one(
+        'res.partner', string='Ditagih Kepada', compute='_compute_invoice_partner', store=True)
+    actual_checkout = fields.Datetime(string='Waktu Check-out')
+    late_hours = fields.Float(string='Keterlambatan (jam)', compute='_compute_late_checkout', store=True)
+    late_fee = fields.Monetary(
+        string='Denda Late Check-out', compute='_compute_late_checkout', store=True, currency_field='currency_id')
+    dp_required = fields.Monetary(
+        string='DP Diperlukan', compute='_compute_dp', currency_field='currency_id')
+    amount_paid = fields.Monetary(
+        string='Sudah Dibayar', compute='_compute_payment', currency_field='currency_id')
+    amount_due = fields.Monetary(
+        string='Sisa Tagihan', compute='_compute_payment', currency_field='currency_id')
+    payment_state = fields.Selection([
+        ('not_paid', 'Belum Bayar'), ('partial', 'Sebagian'), ('paid', 'Lunas'),
+    ], string='Status Bayar', compute='_compute_payment')
+    invoice_ids = fields.One2many('account.move', 'hotel_reservation_id', string='Invoice')
+    payment_ids = fields.One2many('account.payment', 'hotel_reservation_id', string='Pembayaran')
     state = fields.Selection([
         ('draft', 'Draft'),
         ('confirmed', 'Terkonfirmasi'),
@@ -143,6 +162,58 @@ class Reservation(models.Model):
             rec.pbjt = pbjt
             rec.total_tagihan = total
 
+    @api.depends('corporate_id', 'guest_id')
+    def _compute_invoice_partner(self):
+        for rec in self:
+            rec.invoice_partner_id = rec.corporate_id or rec.guest_id
+
+    @api.depends('actual_checkout', 'checkout_date', 'night_ids.rate')
+    def _compute_late_checkout(self):
+        for rec in self:
+            if not (rec.actual_checkout and rec.checkout_date and rec.night_ids):
+                rec.late_hours = 0.0
+                rec.late_fee = 0.0
+                continue
+            hour = self.env.company.hotel_checkout_hour
+            deadline = datetime.combine(
+                rec.checkout_date, time(hour=int(hour), minute=int(round((hour % 1) * 60))))
+            # actual_checkout tersimpan dalam UTC; ubah ke zona waktu pengguna sebelum dibandingkan
+            local_actual = fields.Datetime.context_timestamp(
+                rec, rec.actual_checkout).replace(tzinfo=None)
+            late = (local_actual - deadline).total_seconds() / 3600.0
+            rec.late_hours = max(late, 0.0)
+            last_rate = rec.night_ids.sorted('date')[-1].rate
+            if late <= 0:
+                rec.late_fee = 0.0
+            elif late <= 3:
+                rec.late_fee = last_rate * 0.5
+            else:
+                rec.late_fee = last_rate
+
+    @api.depends('total_tagihan')
+    def _compute_dp(self):
+        for rec in self:
+            pct = self.env.company.hotel_dp_percent
+            dp = math.ceil(rec.total_tagihan * pct / 100.0 / 1000.0) * 1000.0
+            rec.dp_required = max(min(dp, rec.total_tagihan), 0.0)
+
+    @api.depends('invoice_ids.amount_total', 'invoice_ids.amount_residual',
+                 'invoice_ids.state', 'invoice_ids.move_type', 'total_tagihan')
+    def _compute_payment(self):
+        for rec in self:
+            inv = rec.invoice_ids.filtered(
+                lambda m: m.state == 'posted' and m.move_type == 'out_invoice')
+            paid = sum(inv.mapped(lambda m: m.amount_total - m.amount_residual))
+            residual = sum(inv.mapped('amount_residual'))
+            rec.amount_paid = paid
+            rec.amount_due = residual if inv else rec.total_tagihan
+            if inv and residual <= 0:
+                rec.payment_state = 'paid'
+            elif paid > 0:
+                rec.payment_state = 'partial'
+            else:
+                rec.payment_state = 'not_paid'
+
     def action_create_invoice(self):
         """Buat dan posting invoice dari malam & charge folio yang belum ditagih."""
         self.ensure_one()
@@ -188,9 +259,10 @@ class Reservation(models.Model):
 
         move = self.env['account.move'].sudo().create({
             'move_type': 'out_invoice',
-            'partner_id': self.guest_id.id,
+            'partner_id': (self.invoice_partner_id or self.guest_id).id,
             'invoice_date': fields.Date.context_today(self),
             'invoice_origin': self.name,
+            'hotel_reservation_id': self.id,
             'invoice_line_ids': line_vals,
         })
         move.action_post()
@@ -198,7 +270,46 @@ class Reservation(models.Model):
         product_lines = move.invoice_line_ids
         for (kind, source), inv_line in zip(sources, product_lines):
             source.write({'invoiced': True, 'invoice_line_id': inv_line.id})
+        self._reconcile_payments()
         return True
+
+    def action_register_dp(self, amount=None):
+        """Catat pembayaran DP untuk reservasi ini lalu jodohkan ke invoice bila ada."""
+        self.ensure_one()
+        amount = amount if amount is not None else self.dp_required
+        if amount <= 0:
+            raise UserError(_('Tidak ada DP yang perlu dibayar.'))
+        journal = self.env['account.journal'].search(
+            [('type', '=', 'bank'), ('company_id', '=', self.env.company.id)], limit=1)
+        if not journal:
+            journal = self.env['account.journal'].search(
+                [('type', '=', 'cash'), ('company_id', '=', self.env.company.id)], limit=1)
+        payment = self.env['account.payment'].sudo().create({
+            'payment_type': 'inbound',
+            'partner_type': 'customer',
+            'partner_id': self.guest_id.id,
+            'amount': amount,
+            'journal_id': journal.id,
+            'hotel_reservation_id': self.id,
+        })
+        payment.action_post()
+        self._reconcile_payments()
+        return True
+
+    def _reconcile_payments(self):
+        """Jodohkan kredit piutang dari pembayaran reservasi ini dengan invoice-nya."""
+        for rec in self:
+            inv = rec.invoice_ids.filtered(
+                lambda m: m.state == 'posted' and m.move_type == 'out_invoice')
+            if not inv:
+                continue
+            inv_lines = inv.line_ids.filtered(
+                lambda l: l.account_id.account_type == 'asset_receivable' and not l.reconciled)
+            pay_lines = rec.payment_ids.move_id.line_ids.filtered(
+                lambda l: l.account_id.account_type == 'asset_receivable'
+                and not l.reconciled and l.credit > 0)
+            if inv_lines and pay_lines:
+                (inv_lines + pay_lines).reconcile()
 
     @api.constrains('checkin_date', 'checkout_date')
     def _check_dates(self):
@@ -351,13 +462,34 @@ class Reservation(models.Model):
         return True
 
     def check_out(self):
-        """checked_in -> checked_out; kamar menjadi kotor (dirty)."""
+        """checked_in -> checked_out; kamar menjadi kotor; denda late check-out masuk folio."""
         for rec in self:
             if rec.state != 'checked_in':
                 raise UserError(_('Hanya reservasi yang sudah check-in yang dapat di-check-out.'))
+            if not rec.actual_checkout:
+                rec.actual_checkout = fields.Datetime.now()
+            rec._apply_late_checkout_fee()
             rec.room_id.write({'status': 'dirty', 'clean_status': 'dirty'})
             rec.write({'state': 'checked_out'})
         return True
+
+    def _apply_late_checkout_fee(self):
+        """Varian A: denda late check-out (50% s.d. 3 jam, 100% lebih dari 3 jam) masuk folio + pajak ++."""
+        self.ensure_one()
+        self._compute_late_checkout()
+        if self.late_fee <= 0:
+            return
+        service_tax, pbjt_tax = self._get_hotel_taxes()
+        taxes = service_tax | pbjt_tax
+        self.env['hotel.folio.line'].create({
+            'reservation_id': self.id,
+            'date': fields.Date.context_today(self),
+            'category': 'late_check_out',
+            'description': _('Denda late check-out (%s jam)') % round(self.late_hours, 2),
+            'qty': 1.0,
+            'price_unit': self.late_fee,
+            'tax_ids': [(6, 0, taxes.ids)],
+        })
 
     def cancel(self):
         """Pembatalan; tidak boleh setelah check-out."""

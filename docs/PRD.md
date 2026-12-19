@@ -331,6 +331,59 @@ Tarif pajak acuan: Service Charge 10%, PBJT 10%.
 
 ---
 
+## 6B. Pembayaran, Korporat & Night Audit (Pertemuan 5 / LIK-04)
+
+### 6B.1 Tujuan
+Mengelola uang yang datang sebelum tagihan (DP) dan pelunasannya, menagih tamu korporat ke perusahaan, menutup hari bisnis lewat night audit, serta mengukur okupansi/ADR/RevPAR. **Varian A — Denda late check-out.**
+
+### 6B.2 Data
+- **`res.company`**: `hotel_dp_percent` (default 30), `hotel_checkout_hour` (default 12), `hotel_audit_date` (tanggal audit terakhir).
+- **`hotel.reservation`**: `corporate_id`, `invoice_partner_id`, `actual_checkout`, `late_hours`, `late_fee`, `dp_required`, `amount_paid`, `amount_due`, `payment_state`, `invoice_ids`, `payment_ids`.
+- **`hotel.night.audit`**: `audit_date`, `rooms_available`, `rooms_occupied`, `room_revenue`, `occupancy`, `adr`, `revpar`, `state`.
+
+### 6B.3 Aturan bernomor
+DP:
+- **P1.** DP = `ceil(total × dp% / 1000) × 1000`, dibatasi ≤ total.
+- **P2.** DP adalah kewajiban (uang muka), bukan pendapatan: dijurnal sebagai kredit piutang lalu dijodohkan dengan invoice.
+- **P3.** Reservasi `draft` otomatis menjadi `confirmed` saat pembayaran pertama diposting.
+- **P4.** Saat invoice terbit, DP yang belum terpakai dijodohkan; sisa tagihan = total − DP.
+
+Korporat:
+- **C1.** Bila `corporate_id` diisi, pihak yang ditagih adalah perusahaan; selain itu tamunya sendiri.
+
+Night audit:
+- **N1.** Hari bisnis ditutup **berurutan**: yang boleh ditutup hanya `audit terakhir + 1`.
+- **N2.** Tolak menutup tanggal yang belum terjadi.
+- **N3.** Tolak bila masih ada tamu belum check-out (status check-in dengan check-out ≤ tanggal audit).
+- **N4.** Calon no-show (`confirmed`, check-in ≤ tanggal audit, belum check-in) menjadi `no_show` saat hari ditutup; stoknya dilepas.
+- **N5.** Setelah ditutup, folio bertanggal ≤ tanggal audit **terkunci** (tidak bisa ditambah/diubah/dihapus).
+- **N6.** `Okupansi = terisi ÷ tersedia × 100%`; `ADR = pendapatan kamar ÷ terisi`; `RevPAR = pendapatan kamar ÷ tersedia`. Kamar tersedia = kamar aktif yang bukan Perawatan.
+
+Varian A (late check-out):
+- **V1.** Lewat jam check-out **sampai 3 jam** → denda **50%** tarif malam terakhir; **lebih dari 3 jam** → **100%**.
+- **V2.** Kasus batas: **tepat 3 jam** dihitung **50%** ("sampai 3 jam").
+- **V3.** Denda otomatis menjadi baris folio kategori **Late Check-out** dan dikenai pajak "++".
+
+### 6B.4 Contoh angka
+- **DP:** total Rp1.718.200, DP 30% = 515.460 → dibulatkan ke atas ribuan = **Rp516.000**; sisa = Rp1.202.200.
+- **Varian A:** malam terakhir Rp500.000, telat 2 jam → denda Rp250.000; + service Rp25.000 + PBJT Rp27.500 = **Rp302.500**.
+- **KPI:** 18 kamar tersedia, 12 terisi, pendapatan kamar Rp7.800.000 → okupansi 66,67%, ADR Rp650.000, RevPAR Rp433.333.
+
+### 6B.5 Di luar cakupan
+- Integrasi channel manager/OTA (materi tambahan, tidak wajib LIK).
+- Penjurnalan pendapatan per malam otomatis (night audit hanya statistik operasional; pendapatan diakui saat invoice).
+- Pengembalian dana (refund) otomatis dan limit kredit korporat (varian C).
+
+### 6B.6 Kriteria selesai
+1. PRD punya bagian ini lengkap dengan aturan varian A.
+2. Minimal 8 skenario Diketahui–Ketika–Maka (DP terjodohkan, invoice tidak dobel, tagihan korporat, kunci folio, audit berurutan, no-show, 2 skenario varian termasuk kasus batas).
+3. Unit test berjalan dan hasilnya dicatat.
+4. Jurnal kasus varian cocok dengan hitungan manual.
+5. KPI satu hari dihitung manual dan cocok dengan sistem.
+6. Video maksimal 3 menit dan bagian Temuan terisi.
+
+---
+
 ## 7. Diagram Status Reservasi
 
 ```mermaid

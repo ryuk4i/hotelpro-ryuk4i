@@ -12,6 +12,7 @@
                     <button name="check_out" string="Check-out" type="object" invisible="state != 'checked_in'"/>
                     <button name="cancel" string="Batalkan" type="object" invisible="state not in ('draft', 'confirmed')"/>
                     <button name="action_create_invoice" string="Buat Invoice" type="object" class="btn-primary" invisible="state in ('draft', 'cancelled', 'no_show')"/>
+                    <button name="action_register_dp" string="Catat DP" type="object" invisible="state in ('draft', 'cancelled', 'no_show')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
                 <sheet>
@@ -19,6 +20,8 @@
                         <group>
                             <field name="name"/>
                             <field name="guest_id"/>
+                            <field name="corporate_id"/>
+                            <field name="invoice_partner_id"/>
                             <field name="room_id"/>
                             <field name="rate_plan_id"/>
                         </group>
@@ -35,6 +38,17 @@
                             <field name="service_charge"/>
                             <field name="pbjt"/>
                             <field name="total_tagihan"/>
+                        </group>
+                        <group string="Pembayaran">
+                            <field name="dp_required"/>
+                            <field name="amount_paid"/>
+                            <field name="amount_due"/>
+                            <field name="payment_state"/>
+                        </group>
+                        <group string="Late Check-out">
+                            <field name="actual_checkout"/>
+                            <field name="late_hours"/>
+                            <field name="late_fee"/>
                         </group>
                     </group>
                     <notebook>

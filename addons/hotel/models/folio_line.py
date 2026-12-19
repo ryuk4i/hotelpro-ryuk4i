@@ -62,16 +62,32 @@ class FolioLine(models.Model):
                     'Charge hanya bisa ditambahkan ke reservasi yang masih terbuka '
                     '(draft/terkonfirmasi/check-in).'))
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        audit_date = self.env.company.hotel_audit_date
+        if audit_date:
+            for vals in vals_list:
+                d = vals.get('date')
+                if d and fields.Date.to_date(d) <= audit_date:
+                    raise UserError(_('Tanggal sudah ditutup night audit; charge tidak bisa ditambah.'))
+        return super().create(vals_list)
+
     def write(self, vals):
+        audit_date = self.env.company.hotel_audit_date
         for rec in self:
             if rec.invoiced:
                 raise UserError(_('Baris folio yang sudah ditagih tidak boleh diubah.'))
+            if audit_date and rec.date and rec.date <= audit_date:
+                raise UserError(_('Tanggal sudah ditutup night audit; charge tidak bisa diubah.'))
         return super().write(vals)
 
     def unlink(self):
         if not self.env.user.has_group('hotel.group_manajer'):
             raise UserError(_('Hanya Manajer yang boleh menghapus charge folio.'))
+        audit_date = self.env.company.hotel_audit_date
         for rec in self:
             if rec.invoiced:
                 raise UserError(_('Baris folio yang sudah ditagih tidak boleh dihapus.'))
+            if audit_date and rec.date and rec.date <= audit_date:
+                raise UserError(_('Tanggal sudah ditutup night audit; charge tidak bisa dihapus.'))
         return super().unlink()

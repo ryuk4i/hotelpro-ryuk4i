@@ -20,6 +20,7 @@ wajib minimal 2 malam.
         'views/night_views.xml',
         'views/reservation_views.xml',
         'views/menus.xml',
+        'views/night_audit_views.xml',
         'data/sequence.xml',
         'data/account_data.xml',
     ],
